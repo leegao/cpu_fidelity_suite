@@ -1,0 +1,89 @@
+name: Build Windows x86-64 (MinGW)
+
+# Build cpu_fidelity_suite.exe for Windows x86-64 with MinGW-w64 (MSYS2
+# MINGW64 toolchain) on a native Windows runner, smoke-test it with
+# --self-check, and publish it as a workflow artifact.
+# The exe is fully static (only KERNEL32/msvcrt system DLLs), so the
+# uploaded artifact runs on a clean Windows install with no MinGW runtime.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows-mingw:
+    name: Windows x86-64 (MinGW-w64 / MSYS2)
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up MSYS2 (MinGW64)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            file
+
+      - name: Show toolchain versions
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          g++ --version
+          cmake --version
+          ninja --version
+
+      - name: Configure (CMake, MinGW64, Release)
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cmake --build build --config Release
+          ls -lh build/cpu_fidelity_suite.exe
+
+      - name: Verify PE32+ x86-64 binary and static linkage
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          file build/cpu_fidelity_suite.exe
+          file build/cpu_fidelity_suite.exe | grep -qi "PE32+"
+          file build/cpu_fidelity_suite.exe | grep -qi "x86-64"
+          echo "=== DLL dependencies ==="
+          objdump -p build/cpu_fidelity_suite.exe | grep -i "DLL Name" || true
+          # Fail if any MinGW runtime DLL slipped in (must be fully static).
+          if objdump -p build/cpu_fidelity_suite.exe | grep -qiE 'libstdc\+\+|libgcc|libwinpthread|libgfortran'; then
+            echo "::error::Non-system DLL dependency found; executable is not fully static."
+            exit 1
+          fi
+
+      - name: Smoke test (--self-check)
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          ./build/cpu_fidelity_suite.exe --self-check
+
+      - name: Upload Windows x86-64 executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpu_fidelity_suite-windows-x86_64-mingw
+          path: build/cpu_fidelity_suite.exe
+          if-no-files-found: error

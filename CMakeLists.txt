@@ -28,7 +28,10 @@ else()
         -O2 -Wall -Wextra -Wno-unused-function -Wno-psabi -ffp-contract=off -fno-fast-math -msse2
     )
     if(WIN32 OR MINGW)
-        target_link_options(cpu_fidelity_suite PRIVATE -static -static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic)
+        # Fully static (matches Makefile/scripts/build_win64.sh): only system DLLs
+        # (KERNEL32/msvcrt) remain. Do NOT add -Wl,-Bdynamic here: it also applies
+        # to CMake's implicit libs appended after it, defeating -static.
+        target_link_options(cpu_fidelity_suite PRIVATE -static -static-libgcc -static-libstdc++ -pthread)
         set_target_properties(cpu_fidelity_suite PROPERTIES SUFFIX ".exe")
     else()
         find_package(Threads REQUIRED)

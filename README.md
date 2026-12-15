@@ -1,4 +1,7 @@
 # cpu_fidelity_suite.exe
+
+[![Build Windows x86-64 (MinGW)](https://github.com/leegao/cpu_fidelity_suite/actions/workflows/build-windows-mingw.yml/badge.svg)](https://github.com/leegao/cpu_fidelity_suite/actions/workflows/build-windows-mingw.yml)
+
 ## Building
 
 ### Windows x86-64 `.exe` (Cross-Compile on Linux via MinGW-w64 / llvm-mingw)
