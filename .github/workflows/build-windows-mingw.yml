@@ -5,9 +5,17 @@ name: Build Windows x86-64 (MinGW)
 # --self-check, and publish it as a workflow artifact.
 # The exe is fully static (only KERNEL32/msvcrt system DLLs), so the
 # uploaded artifact runs on a clean Windows install with no MinGW runtime.
+#
+# Pushing a tag of the form release-v* (e.g. release-v1.0.0) additionally
+# publishes a GitHub Release for that tag with the exe and SHA256SUMS.txt
+# attached (see the `release` job below).
 
 on:
   push:
+    branches:
+      - "**"
+    tags:
+      - "release-v*"
   pull_request:
   workflow_dispatch:
 
@@ -87,3 +95,42 @@ jobs:
           name: cpu_fidelity_suite-windows-x86_64-mingw
           path: build/cpu_fidelity_suite.exe
           if-no-files-found: error
+
+  # Publish a GitHub Release when (and only when) a release-v* tag is pushed.
+  # Reuses the exe built and smoke-tested by the job above; only this job
+  # gets contents: write (the top-level permissions stay read-only).
+  release:
+    name: Publish GitHub Release
+    needs: build-windows-mingw
+    if: startsWith(github.ref, 'refs/tags/release-v')
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Windows x86-64 executable
+        uses: actions/download-artifact@v4
+        with:
+          name: cpu_fidelity_suite-windows-x86_64-mingw
+          path: release-assets
+
+      - name: Generate SHA256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum cpu_fidelity_suite.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          ls -lh
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/cpu_fidelity_suite.exe
+            release-assets/SHA256SUMS.txt
